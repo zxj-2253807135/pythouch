@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>YOLOv8 目标检测系统</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            min-height: 100vh;
+            color: #fff;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        header {
+            text-align: center;
+            padding: 30px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            margin-bottom: 30px;
+        }
+
+        header h1 {
+            font-size: 2.5rem;
+            background: linear-gradient(90deg, #00d2ff, #3a7bd5);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        header p {
+            color: rgba(255,255,255,0.7);
+            margin-top: 10px;
+        }
+
+        .main-content {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+        }
+
+        .upload-section, .result-section {
+            background: rgba(255,255,255,0.05);
+            border-radius: 15px;
+            padding: 25px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .upload-section h2, .result-section h2 {
+            margin-bottom: 20px;
+            color: #00d2ff;
+            font-size: 1.3rem;
+        }
+
+        .upload-area {
+            border: 2px dashed rgba(255,255,255,0.3);
+            border-radius: 10px;
+            padding: 40px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            background: rgba(255,255,255,0.02);
+        }
+
+        .upload-area:hover {
+            border-color: #00d2ff;
+            background: rgba(0,210,255,0.1);
+        }
+
+        .upload-area.dragover {
+            border-color: #00d2ff;
+            background: rgba(0,210,255,0.15);
+            transform: scale(1.02);
+        }
+
+        .upload-area i {
+            font-size: 4rem;
+            margin-bottom: 15px;
+            color: #00d2ff;
+        }
+
+        .upload-area p {
+            color: rgba(255,255,255,0.8);
+            margin-bottom: 10px;
+        }
+
+        .upload-area small {
+            color: rgba(255,255,255,0.5);
+        }
+
+        #imageInput {
+            display: none;
+        }
+
+        .preview-container {
+            margin-top: 20px;
+            display: none;
+        }
+
+        .preview-container.show {
+            display: block;
+        }
+
+        .preview-container img {
+            max-width: 100%;
+            border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+
+        .btn {
+            background: linear-gradient(90deg, #00d2ff, #3a7bd5);
+            border: none;
+            color: white;
+            padding: 12px 30px;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 1rem;
+            transition: all 0.3s ease;
+            margin-top: 20px;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(0,210,255,0.4);
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .result-canvas {
+            position: relative;
+            max-width: 100%;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+
+        #resultCanvas {
+            display: block;
+            max-width: 100%;
+        }
+
+        .detection-box {
+            position: absolute;
+            border: 2px solid #00ff88;
+            background: rgba(0,255,136,0.1);
+            pointer-events: none;
+        }
+
+        .detection-label {
+            position: absolute;
+            top: -25px;
+            left: 0;
+            background: #00ff88;
+            color: #000;
+            padding: 2px 8px;
+            font-size: 11px;
+            border-radius: 3px;
+            white-space: nowrap;
+            font-weight: bold;
+        }
+
+        .detection-stats {
+            margin-top: 20px;
+            padding: 20px;
+            background: rgba(255,255,255,0.05);
+            border-radius: 10px;
+        }
+
+        .stats-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .stats-row:last-child {
+            border-bottom: none;
+        }
+
+        .model-loader {
+            margin-top: 20px;
+            padding: 20px;
+            background: rgba(255,255,255,0.05);
+            border-radius: 10px;
+        }
+
+        .model-loader input {
+            margin-bottom: 10px;
+        }
+
+        .model-info {
+            margin-top: 15px;
+            padding: 15px;
+            background: rgba(0,210,255,0.1);
+            border-radius: 8px;
+            font-size: 0.9rem;
+            color: rgba(255,255,255,0.8);
+        }
+
+        .loader {
+            display: none;
+            text-align: center;
+            padding: 20px;
+        }
+
+        .loader.show {
+            display: block;
+        }
+
+        .loader-spinner {
+            width: 40px;
+            height: 40px;
+            border: 4px solid rgba(0,210,255,0.3);
+            border-top-color: #00d2ff;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 15px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .class-list {
+            max-height: 150px;
+            overflow-y: auto;
+            margin-top: 10px;
+        }
+
+        .class-item {
+            display: inline-block;
+            background: rgba(255,255,255,0.1);
+            padding: 5px 12px;
+            border-radius: 15px;
+            margin: 3px;
+            font-size: 0.8rem;
+        }
+
+        .confidence-slider {
+            margin-top: 20px;
+        }
+
+        .confidence-slider label {
+            display: block;
+            margin-bottom: 10px;
+            color: rgba(255,255,255,0.8);
+        }
+
+        .confidence-slider input[type="range"] {
+            width: 100%;
+            height: 6px;
+            border-radius: 3px;
+            background: rgba(255,255,255,0.2);
+            outline: none;
+        }
+
+        .confidence-slider input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #00d2ff;
+            cursor: pointer;
+        }
+
+        .detection-list {
+            max-height: 200px;
+            overflow-y: auto;
+            margin-top: 10px;
+        }
+
+        .detection-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px;
+            background: rgba(255,255,255,0.05);
+            border-radius: 8px;
+            margin-bottom: 8px;
+        }
+
+        @media (max-width: 1000px) {
+            .main-content {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🚀 YOLOv8 目标检测系统</h1>
+            <p>基于 PyTorch 的深度学习目标检测应用</p>
+        </header>
+
+        <div class="main-content">
+            <div class="upload-section">
+                <h2>📁 上传图片</h2>
+                
+                <div class="upload-area" id="uploadArea">
+                    <div>📷</div>
+                    <p>拖拽图片到此处或点击上传</p>
+                    <small>支持 JPG, PNG, WebP 格式，最大 50MB</small>
+                </div>
+                <input type="file" id="imageInput" accept="image/*">
+
+                <div class="confidence-slider">
+                    <label>置信度阈值: <span id="confidenceValue">0.5</span></label>
+                    <input type="range" id="confidenceSlider" min="0.1" max="0.9" step="0.05" value="0.5">
+                </div>
+
+                <button class="btn" id="detectBtn" disabled>开始检测</button>
+
+                <div class="preview-container" id="previewContainer">
+                    <h3>预览</h3>
+                    <img id="previewImage" src="" alt="预览图片">
+                </div>
+
+                <div class="loader" id="detectLoader">
+                    <div class="loader-spinner"></div>
+                    <p>正在检测中...</p>
+                </div>
+
+                <div class="model-loader">
+                    <h3>📦 加载自定义模型</h3>
+                    <input type="file" id="modelInput" accept=".pt,.onnx">
+                    <button class="btn" id="loadModelBtn">加载模型</button>
+                    <div class="model-info" id="modelInfo">
+                        <strong>当前模型:</strong> yolov8n.pt (COCO 80类)
+                    </div>
+                </div>
+            </div>
+
+            <div class="result-section">
+                <h2>🎯 检测结果</h2>
+                
+                <div class="result-canvas" id="resultCanvasContainer">
+                    <canvas id="resultCanvas"></canvas>
+                </div>
+
+                <div class="detection-stats" id="detectionStats" style="display: none;">
+                    <div class="stats-row">
+                        <span>检测目标数量:</span>
+                        <span id="detectionCount">0</span>
+                    </div>
+                    <div class="stats-row">
+                        <span>图片尺寸:</span>
+                        <span id="imageSize">-</span>
+                    </div>
+                </div>
+
+                <div id="detectionList" style="display: none;">
+                    <h3>检测详情</h3>
+                    <div class="detection-list" id="detectionItems"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const uploadArea = document.getElementById('uploadArea');
+        const imageInput = document.getElementById('imageInput');
+        const previewContainer = document.getElementById('previewContainer');
+        const previewImage = document.getElementById('previewImage');
+        const detectBtn = document.getElementById('detectBtn');
+        const resultCanvas = document.getElementById('resultCanvas');
+        const resultCanvasContainer = document.getElementById('resultCanvasContainer');
+        const detectLoader = document.getElementById('detectLoader');
+        const detectionStats = document.getElementById('detectionStats');
+        const detectionCount = document.getElementById('detectionCount');
+        const imageSize = document.getElementById('imageSize');
+        const detectionList = document.getElementById('detectionList');
+        const detectionItems = document.getElementById('detectionItems');
+        const confidenceSlider = document.getElementById('confidenceSlider');
+        const confidenceValue = document.getElementById('confidenceValue');
+        const modelInput = document.getElementById('modelInput');
+        const loadModelBtn = document.getElementById('loadModelBtn');
+        const modelInfo = document.getElementById('modelInfo');
+
+        let uploadedImage = null;
+        let currentDetections = [];
+        let confidenceThreshold = 0.5;
+
+        uploadArea.addEventListener('click', () => imageInput.click());
+
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.classList.add('dragover');
+        });
+
+        uploadArea.addEventListener('dragleave', () => {
+            uploadArea.classList.remove('dragover');
+        });
+
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('dragover');
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                handleFile(files[0]);
+            }
+        });
+
+        imageInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                handleFile(e.target.files[0]);
+            }
+        });
+
+        confidenceSlider.addEventListener('input', (e) => {
+            confidenceThreshold = parseFloat(e.target.value);
+            confidenceValue.textContent = confidenceThreshold.toFixed(2);
+        });
+
+        function handleFile(file) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                uploadedImage = e.target.result;
+                previewImage.src = uploadedImage;
+                previewContainer.classList.add('show');
+                detectBtn.disabled = false;
+                detectionStats.style.display = 'none';
+                detectionList.style.display = 'none';
+                resultCanvas.style.display = 'none';
+            };
+            reader.readAsDataURL(file);
+        }
+
+        detectBtn.addEventListener('click', async () => {
+            if (!uploadedImage) return;
+
+            detectBtn.disabled = true;
+            detectLoader.classList.add('show');
+            resultCanvas.style.display = 'none';
+            detectionStats.style.display = 'none';
+            detectionList.style.display = 'none';
+
+            try {
+                const img = new Image();
+                img.src = uploadedImage;
+                await new Promise((resolve) => img.onload = resolve);
+
+                const canvas = document.createElement('canvas');
+                canvas.width = img.width;
+                canvas.height = img.height;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0);
+                const imageData = canvas.toDataURL('image/jpeg', 0.9);
+
+                const blob = await fetch(imageData).then(res => res.blob());
+                const formData = new FormData();
+                formData.append('file', blob, 'detection.jpg');
+
+                const response = await fetch('/api/detect', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    currentDetections = data.detections.filter(d => d.confidence >= confidenceThreshold);
+                    drawResults(img, currentDetections);
+                    showStats(data.width, data.height);
+                } else {
+                    alert('检测失败: ' + data.error);
+                }
+            } catch (error) {
+                alert('检测失败: ' + error.message);
+            } finally {
+                detectLoader.classList.remove('show');
+                detectBtn.disabled = false;
+            }
+        });
+
+        function drawResults(img, detections) {
+            const scale = Math.min(600 / img.width, 600 / img.height);
+            const displayWidth = Math.floor(img.width * scale);
+            const displayHeight = Math.floor(img.height * scale);
+
+            resultCanvas.width = displayWidth;
+            resultCanvas.height = displayHeight;
+            const ctx = resultCanvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, displayWidth, displayHeight);
+
+            const colors = {
+                'person': '#ff6b6b',
+                'car': '#4ecdc4',
+                'truck': '#45b7d1',
+                'bus': '#96ceb4',
+                'bicycle': '#ffeaa7',
+                'motorcycle': '#dfe6e9',
+                'airplane': '#fd79a8',
+                'boat': '#a29bfe',
+                'bird': '#00b894',
+                'cat': '#e17055',
+                'dog': '#0984e3',
+                'horse': '#6c5ce7',
+                'sheep': '#fdcb6e',
+                'cow': '#e84393',
+                'elephant': '#00cec9',
+                'bear': '#81ecec',
+                'zebra': '#74b9ff',
+                'giraffe': '#fab1a0',
+                'backpack': '#fd79a8',
+                'umbrella': '#a29bfe',
+                'handbag': '#00b894',
+                'tie': '#e17055',
+                'suitcase': '#0984e3',
+                'frisbee': '#6c5ce7',
+                'skis': '#fdcb6e',
+                'snowboard': '#e84393',
+                'sports ball': '#00cec9',
+                'kite': '#81ecec',
+                'baseball bat': '#74b9ff',
+                'baseball glove': '#fab1a0',
+                'skateboard': '#fd79a8',
+                'surfboard': '#a29bfe',
+                'tennis racket': '#00b894',
+                'bottle': '#e17055',
+                'wine glass': '#0984e3',
+                'cup': '#6c5ce7',
+                'fork': '#fdcb6e',
+                'knife': '#e84393',
+                'spoon': '#00cec9',
+                'bowl': '#81ecec',
+                'banana': '#74b9ff',
+                'apple': '#fab1a0',
+                'sandwich': '#fd79a8',
+                'orange': '#a29bfe',
+                'broccoli': '#00b894',
+                'carrot': '#e17055',
+                'hot dog': '#0984e3',
+                'pizza': '#6c5ce7',
+                'donut': '#fdcb6e',
+                'cake': '#e84393',
+                'chair': '#00cec9',
+                'couch': '#81ecec',
+                'potted plant': '#74b9ff',
+                'bed': '#fab1a0',
+                'dining table': '#fd79a8',
+                'toilet': '#a29bfe',
+                'tv': '#00b894',
+                'laptop': '#e17055',
+                'mouse': '#0984e3',
+                'remote': '#6c5ce7',
+                'keyboard': '#fdcb6e',
+                'cell phone': '#e84393',
+                'microwave': '#00cec9',
+                'oven': '#81ecec',
+                'toaster': '#74b9ff',
+                'sink': '#fab1a0',
+                'refrigerator': '#fd79a8',
+                'book': '#a29bfe',
+                'clock': '#00b894',
+                'vase': '#e17055',
+                'scissors': '#0984e3',
+                'teddy bear': '#6c5ce7',
+                'hair drier': '#fdcb6e',
+                'toothbrush': '#e84393'
+            };
+
+            detections.forEach((detection, index) => {
+                const x1 = detection.x1 * scale;
+                const y1 = detection.y1 * scale;
+                const x2 = detection.x2 * scale;
+                const y2 = detection.y2 * scale;
+                const width = x2 - x1;
+                const height = y2 - y1;
+
+                const color = colors[detection.class_name] || '#00ff88';
+                
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 2;
+                ctx.strokeRect(x1, y1, width, height);
+
+                ctx.fillStyle = color;
+                ctx.globalAlpha = 0.8;
+                
+                const label = `${detection.class_name} ${(detection.confidence * 100).toFixed(0)}%`;
+                const labelWidth = ctx.measureText(label).width + 10;
+                const labelHeight = 20;
+
+                ctx.fillRect(x1, y1 - labelHeight, labelWidth, labelHeight);
+                
+                ctx.fillStyle = '#000';
+                ctx.font = '12px Arial';
+                ctx.globalAlpha = 1;
+                ctx.fillText(label, x1 + 5, y1 - 5);
+            });
+
+            resultCanvas.style.display = 'block';
+        }
+
+        function showStats(width, height) {
+            detectionCount.textContent = currentDetections.length;
+            imageSize.textContent = `${width} x ${height}`;
+            detectionStats.style.display = 'block';
+
+            detectionItems.innerHTML = '';
+            currentDetections.forEach((d, i) => {
+                const item = document.createElement('div');
+                item.className = 'detection-item';
+                item.innerHTML = `
+                    <span>${i + 1}. ${d.class_name}</span>
+                    <span>${(d.confidence * 100).toFixed(1)}%</span>
+                `;
+                detectionItems.appendChild(item);
+            });
+            detectionList.style.display = currentDetections.length > 0 ? 'block' : 'none';
+        }
+
+        loadModelBtn.addEventListener('click', async () => {
+            const file = modelInput.files[0];
+            if (!file) {
+                alert('请选择模型文件');
+                return;
+            }
+
+            loadModelBtn.disabled = true;
+            const formData = new FormData();
+            formData.append('model_file', file);
+
+            try {
+                const response = await fetch('/api/load_model', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    modelInfo.innerHTML = `
+                        <strong>当前模型:</strong> ${file.name}<br>
+                        <strong>类别数量:</strong> ${data.classes.length}<br>
+                        <div class="class-list">
+                            ${data.classes.map(c => `<span class="class-item">${c}</span>`).join('')}
+                        </div>
+                    `;
+                    alert('模型加载成功');
+                } else {
+                    alert('模型加载失败: ' + data.error);
+                }
+            } catch (error) {
+                alert('模型加载失败: ' + error.message);
+            } finally {
+                loadModelBtn.disabled = false;
+            }
+        });
+
+        async function checkModel() {
+            const response = await fetch('/api/model_info');
+            const data = await response.json();
+            if (data.model_loaded) {
+                modelInfo.innerHTML = `
+                    <strong>当前模型:</strong> yolov8n.pt (COCO 80类)<br>
+                    <div class="class-list">
+                        ${data.classes.slice(0, 10).map(c => `<span class="class-item">${c}</span>`).join('')}
+                        ${data.classes.length > 10 ? `<span class="class-item">...等${data.classes.length}类</span>` : ''}
+                    </div>
+                `;
+            }
+        }
+
+        checkModel();
+    </script>
+</body>
+</html>
